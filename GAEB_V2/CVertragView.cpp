@@ -256,6 +256,11 @@ void CVertragView::OnInitialUpdate()
 				y_pos_vertrag += 20;
 			}	
 		}
+
+		CSize finalSize;
+		finalSize.cx = clientRect_VR.Width();
+		finalSize.cy = y_pos_vertrag + 40;
+		SetScrollSizes(MM_TEXT, finalSize);
 	}
 	//XML
 

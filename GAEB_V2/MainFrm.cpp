@@ -1126,6 +1126,12 @@ void CMainFrame::FillClassView(const CString& filePath)
 				CString oz = FormatOZ_90(inhalt);
 				if (!oz.IsEmpty())
 					InsertOrUpdateItem(oz, _T(""));
+				CString text = inhalt;
+				text.TrimRight();
+				Item_data* pGliederungData = new Item_data;
+				currentPositionItem = m_wndClassView.InsertItem(_T(""), parentItem);
+				m_wndClassView.SetItemData(currentPositionItem, reinterpret_cast<DWORD_PTR>(pGliederungData));
+				currentItem = currentPositionItem;
 			}
 
 			else if (satzart == _T("26")) {
