@@ -431,10 +431,12 @@ void CLV_MainView::OnBnClickedToggleLeistungsverzeichnis()
 
 			m_listCreated = true;
 		}
-		else
+		/*else
 		{
 			m_list_LV.DeleteAllItems();
-		}
+		}*/
+		m_list_LV.SetRedraw(FALSE);
+		m_list_LV.DeleteAllItems();
 
 		std::vector<CString> lines;
 		m_path = pMainFrame->GetPath();
@@ -841,6 +843,57 @@ void CLV_MainView::ClearAllViews()
 	}
 }
 
+void CLV_MainView::FillListFromTree(CTreeCtrl& tree, HTREEITEM parentItem)
+{
+	HTREEITEM hItem = tree.GetChildItem(parentItem);
+	while (hItem != nullptr) {
+		CString itemText = tree.GetItemText(hItem);
+		Item_data* pData = reinterpret_cast<Item_data*>(tree.GetItemData(hItem));
+		CString oz;
+		CString menge;
+		CString einheit;
+		CString kurztext;
+		CString einheitpreis;
+		CString gesamtpreis;
+		int pos = itemText.Find(_T(' '));
+		if (itemText == _T("Hinweis")) {
+			kurztext = itemText;
+		}
+		else if (pos >= 0) {
+			oz = itemText.Left(pos);
+			kurztext = itemText.Mid(pos + 1);
+			kurztext.Trim();
+		}
+		else {
+			oz = itemText;
+		}
+
+		if (pData != nullptr) {
+			menge = pData->Qty;
+			einheit = pData->QU;
+			einheitpreis = pData->UP;
+			gesamtpreis = pData->IT;
+		}
+
+		int i = m_list_LV.InsertItem(m_list_LV.GetItemCount(), oz);
+		if (i >= 0)
+		{
+			m_list_LV.SetItemText(i, 1, menge);
+			m_list_LV.SetItemText(i, 2, einheit);
+			m_list_LV.SetItemText(i, 3, kurztext);
+			m_list_LV.SetItemText(i, 4, einheitpreis);
+			m_list_LV.SetItemText(i, 5, gesamtpreis);
+		}
+		if (tree.ItemHasChildren(hItem))
+		{
+			FillListFromTree(tree, hItem);
+		}
+
+		// Nächstes Element auf derselben Ebene
+		hItem = tree.GetNextSiblingItem(hItem);
+	}
+}
+
 
 bool CLV_MainView::ReadFileLinesAnsiToCStringW(const CString& filePath, std::vector<CString>& outLines)
 {
@@ -912,7 +965,6 @@ bool CLV_MainView::ReadFileLinesAnsiToCStringW(const CString& filePath, std::vec
 
 	return true;
 }
-
 
 bool CLV_MainView::ReadFileLinesCP850ToCStringW(const CString& filePath, std::vector<CString>& outLines) {
 	outLines.clear();

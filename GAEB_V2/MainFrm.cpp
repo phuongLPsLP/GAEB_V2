@@ -861,6 +861,7 @@ void CMainFrame::FillClassView(const CString& filePath)
 		ReadFileLinesCP850ToCStringW(filePath, lines);
 
 		std::map<CString, HTREEITEM> itemMap;
+		std::map<CString, CString> formattedOZMap;
 
 		struct NodeCtx {
 			CString oz;
@@ -889,7 +890,9 @@ void CMainFrame::FillClassView(const CString& filePath)
 		HTREEITEM currentItem = nullptr;
 		HTREEITEM currentHinweisItem = nullptr;
 		HTREEITEM currentPositionItem = nullptr;
+		HTREEITEM currentGliederungItem = nullptr;
 		CString currentOZ;
+		CString currentGliederungOZ;
 
 		std::vector<NodeCtx> stack;
 
@@ -898,75 +901,46 @@ void CMainFrame::FillClassView(const CString& filePath)
 			return s;
 			};
 
-		auto GetParentOZ = [](CString oz) -> CString
+		auto GetParentOZ = [&](CString oz) -> CString
 			{ 
-				/*oz.Trim();
-				oz.Remove(_T('.'));
+				/*CString currentOZ = oz;
+				return currentOZ.Left(currentOZ.GetLength() - 2);*/
 
-				if (oz.GetLength() <= 2)
+				oz.Trim();
+				for (int len = oz.GetLength() - 1; len > 0; --len) 
 				{
-					// 01 -> Root
-					return _T("");
-				}
-				else if (oz.GetLength() == 4)
-				{
-					// 0101 -> 01
-					return oz.Left(2);
-				}
-				else if (oz.GetLength() == 6)
-				{
-					// z.B. 010101 -> 0101
-					return oz.Left(4);
-				}
-				else if (oz.GetLength() == 8)
-				{
-					// z.B. 01010001 -> 0101
-					return oz.Left(4);
-				}
+					CString parentOZ = oz.Left(len);
 
-				return _T("");*/
-				CString currentOZ = oz;
-				return currentOZ.Left(currentOZ.GetLength() - 2);
+					if (itemMap.find(parentOZ) != itemMap.end())
+						return parentOZ;
+
+				}
+				return _T("");
 			};
 
 		auto FormatOZ_90 = [](CString inhalt) -> CString
 			{
-				/*CString s = inhalt;
-				s.TrimLeft();
-				CString oz;
-
-				for (int i = 0; i < s.GetLength() && oz.GetLength() < 9; ++i)
-				{
-					if (_istdigit(s[i]))
-					{
-						oz += s[i];
-					}
-					else
-					{
-						break;
-					}
-				}
-
-				return oz;*/
-
 				//OZ besteht aus den ersten 9 Nummern vom Inhalt. 
-				
-				CString formattedOZ;
+				CString oz = inhalt.Left(9);
+				oz.TrimRight();
+				return oz;
+			};
 
-				for (int i = 0; i < inhalt.GetLength() && formattedOZ.GetLength() < 9; ++i) 
-				{
-					if (_istdigit(inhalt[i])) 
-					{
-						formattedOZ += inhalt[i];
-					}
-					else {
-						break;
-					}
-				}
+		auto DisplayOZ = [&](const CString& oz, const CString& parentOZ) -> CString {
 
-				return formattedOZ;
-							
-				
+			if(parentOZ.IsEmpty())
+				return oz;
+			auto it = formattedOZMap.find(parentOZ);
+			if(it == formattedOZMap.end())
+				return oz;
+			if(oz.Left(parentOZ.GetLength()) != parentOZ)
+				return oz;
+			CString suffix = oz.Mid(parentOZ.GetLength());
+			suffix.Trim();
+			if (suffix.IsEmpty())
+				return it->second;
+
+			return it->second + _T(".") + suffix;
 			};
 
 		auto InsertOrUpdateItem = [&](const CString& oz, const CString& text)
@@ -1101,21 +1075,24 @@ void CMainFrame::FillClassView(const CString& filePath)
 			CString langtext = GetField(line, 2, 70);
 
 			Item_data* pData = new Item_data;
-			pData->Full_Kurztext_data = _T("");
-			pData->Full_Langtext_data = _T("");
-			pData->Qty = _T("");
-			pData->QU = _T("");
-			pData->UP = _T("");
-			pData->IT = _T("");
-			pData->TimeQu = _T("");
-			pData->DiscountAnteil = _T("");
 
 			// Hinweis
 			if (satzart == _T("20")) {
 				textType = TextType::Hinweis;
-				Item_data* pHinweisData = new Item_data;
+				HTREEITEM parentItem = LV_Main;
+
+				if (currentGliederungItem != nullptr) {
+					parentItem = currentGliederungItem;
+				}
+				Item_data* pHinweisData = new Item_data{};
 				pHinweisData->Full_Kurztext_data = _T("Hinweis");
-				currentHinweisItem = m_wndClassView.InsertItem(_T("Hinweis"), parentItem);
+				pHinweisData->Full_Langtext_data = _T("");
+				currentHinweisItem = m_wndClassView.InsertItem(_T("Hinweis"), parentItem, TVI_LAST);
+
+				if (currentHinweisItem == nullptr) {
+					delete pHinweisData;
+					continue;
+				}
 				m_wndClassView.SetItemData(currentHinweisItem, reinterpret_cast<DWORD_PTR>(pHinweisData));
 				currentItem = currentHinweisItem;
 			}
@@ -1127,11 +1104,105 @@ void CMainFrame::FillClassView(const CString& filePath)
 				if (!oz.IsEmpty())
 					InsertOrUpdateItem(oz, _T(""));
 				CString text = inhalt;
-				text.TrimRight();
-				Item_data* pGliederungData = new Item_data;
-				currentPositionItem = m_wndClassView.InsertItem(_T(""), parentItem);
+				CString parentOZ = GetParentOZ(oz);
+				CString display = DisplayOZ(oz, parentOZ);
+				HTREEITEM parentItem = LV_Main;
+
+				auto it = itemMap.find(parentOZ);
+				if (it != itemMap.end())
+					parentItem = it->second;
+				currentPositionItem = m_wndClassView.InsertItem(display, parentItem, TVI_LAST);
+				if (currentPositionItem == nullptr)
+					continue;
+
+				Item_data* pGliederungData = new Item_data{};
+				pGliederungData->Full_Kurztext_data = display;
+				pGliederungData->Full_Langtext_data = _T("");
 				m_wndClassView.SetItemData(currentPositionItem, reinterpret_cast<DWORD_PTR>(pGliederungData));
+
+				itemMap[oz] = currentPositionItem;
+				formattedOZMap[oz] = display;
+
+				currentGliederungOZ = oz;
 				currentItem = currentPositionItem;
+				currentOZ = display;
+
+				currentGliederungItem = currentPositionItem;
+
+			}
+
+			else if (satzart == _T("12")) {
+				if (textType == TextType::Gliederung && currentPositionItem != nullptr) {
+					CString kurztext = inhalt;
+					kurztext.Trim();
+
+					CString display = currentOZ;
+					if (!kurztext.IsEmpty())
+						display += _T(" ") + kurztext;
+
+					m_wndClassView.SetItemText(currentPositionItem, display);
+					Item_data* pItemData = reinterpret_cast<Item_data*>(
+						m_wndClassView.GetItemData(currentPositionItem));
+
+					if (pItemData != nullptr) {
+						pItemData->Full_Kurztext_data = display;
+					}
+				}
+			}
+
+			else if (satzart == _T("21"))
+			{
+				textType = TextType::Position;
+
+				CString oz = FormatOZ_90(inhalt);
+
+				if (oz.IsEmpty())
+					continue;
+
+				// Aktuelle Gliederung als Elternknoten
+				HTREEITEM parentItem = LV_Main;
+
+				if (currentGliederungItem != nullptr)
+				{
+					parentItem = currentGliederungItem;
+				}
+
+				CString display = DisplayOZ(oz, currentGliederungOZ);
+				// Position hinzufügen
+				currentPositionItem = m_wndClassView.InsertItem(
+					display, parentItem, TVI_LAST);
+
+				if (currentPositionItem == nullptr)
+					continue;
+
+				Item_data* pPositionData = new Item_data{};
+
+				pPositionData->Full_Kurztext_data = display;
+				pPositionData->Full_Langtext_data = _T("");
+
+				m_wndClassView.SetItemData(
+					currentPositionItem,
+					reinterpret_cast<DWORD_PTR>(pPositionData));
+
+				currentItem = currentPositionItem;
+				currentOZ = display;
+			}
+
+			else if (satzart == _T("25")) {
+				if (textType == TextType::Position && currentPositionItem != nullptr) {
+					CString kurztext = inhalt;
+					kurztext.Trim();
+					CString display = currentOZ;
+					if (!kurztext.IsEmpty())
+						display += _T(" ") + kurztext;
+
+					m_wndClassView.SetItemText(currentPositionItem, display);
+					Item_data* pItemData = reinterpret_cast<Item_data*>(
+						m_wndClassView.GetItemData(currentPositionItem));
+					if (pItemData != nullptr) {
+						pItemData->Full_Kurztext_data = display;
+					}
+				}
 			}
 
 			else if (satzart == _T("26")) {
@@ -1175,44 +1246,48 @@ void CMainFrame::FillClassView(const CString& filePath)
 					}
 				}
 			}
-		/*	else if (satzart == _T("21"))
-			{
-				CString oz = FormatOZ_90(inhalt);
-				if (!oz.IsEmpty())
-					InsertOrUpdateItem(oz, _T(""));
-			}
-			else if (satzart == _T("23")) {
-				CString oz = FormatOZ_90(inhalt);
-				if (!oz.IsEmpty())
-					InsertOrUpdateItem(oz, _T(""));
-			}
-			else if (satzart == _T("12")) {
-				CString text = inhalt;
-				if(!currentOZ.IsEmpty())
-					InsertOrUpdateItem(currentOZ, text);
-			}
-			else if (satzart == _T("25")) {
-				CString text = inhalt;
-				if (!currentOZ.IsEmpty())
-					InsertOrUpdateItem(currentOZ, text);
-			}
-			else if (satzart == _T("26")) {
-				CString langtext = inhalt;
-				if (currentItem != nullptr)
+
+
+
+
+			/*	else if (satzart == _T("21"))
 				{
-					Item_data* pData = reinterpret_cast<Item_data*>(
-						m_wndClassView.GetItemData(currentItem)
-						);
-
-					if (pData)
-					{
-						if (!pData->Full_Langtext_data.IsEmpty())
-							pData->Full_Langtext_data += _T("\r\n");
-
-						pData->Full_Langtext_data += langtext;
-					}
+					CString oz = FormatOZ_90(inhalt);
+					if (!oz.IsEmpty())
+						InsertOrUpdateItem(oz, _T(""));
 				}
-			}*/
+				else if (satzart == _T("23")) {
+					CString oz = FormatOZ_90(inhalt);
+					if (!oz.IsEmpty())
+						InsertOrUpdateItem(oz, _T(""));
+				}
+				else if (satzart == _T("12")) {
+					CString text = inhalt;
+					if(!currentOZ.IsEmpty())
+						InsertOrUpdateItem(currentOZ, text);
+				}
+				else if (satzart == _T("25")) {
+					CString text = inhalt;
+					if (!currentOZ.IsEmpty())
+						InsertOrUpdateItem(currentOZ, text);
+				}
+				else if (satzart == _T("26")) {
+					CString langtext = inhalt;
+					if (currentItem != nullptr)
+					{
+						Item_data* pData = reinterpret_cast<Item_data*>(
+							m_wndClassView.GetItemData(currentItem)
+							);
+
+						if (pData)
+						{
+							if (!pData->Full_Langtext_data.IsEmpty())
+								pData->Full_Langtext_data += _T("\r\n");
+
+							pData->Full_Langtext_data += langtext;
+						}
+					}
+				}*/
 		}
 	}
 	

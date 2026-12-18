@@ -236,6 +236,9 @@ public:
 	CString fileName;
 	CString filePath;
 
+	CTreeCtrl& GetTreeCtrl() { return m_wndClassView; }
+	HTREEITEM GetLVMain() { return LV_Main; }
+
 };
 
 

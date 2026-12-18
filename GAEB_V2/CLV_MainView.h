@@ -117,9 +117,8 @@ public:
 	static bool TryParseGaebKeyValueLine(const CString& line, CString& outKey, CString& outValue);
 	void CreateStaticText(CWnd* parent, const CString& label, const CString& value, int& yPos, CFont* pFont, int idBase);
 	void ClearAllStatics();
-	//void CLV_MainView::CreateCell(int x, int y, int w, int h, const CString& text, CFont* font, int id);
-	//void CLV_MainView::RenderRow(int y,		const CString& oz, const CString& menge, const CString& me,		const CString& text, const CString& ep, const CString& gp,		CFont* font, int& id);
 	void CLV_MainView::ClearAllViews();
+	void FillListFromTree(CTreeCtrl& tree, HTREEITEM parentItem);
 
 private:
 	void GetDeviceScrollSize(int& nMapMode,
